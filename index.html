@@ -105,6 +105,7 @@
             100% { transform: rotate(6deg) scale(1.04); }
         }
 
+<!-- BLOC2 -->
         .btn-draw {
             background: linear-gradient(135deg, #f59e0b, #d97706);
             color: #fff;
@@ -314,34 +315,35 @@
         <span id="subtleCounter">Boles: 0/90</span>
     </div>
 
+<!-- BLOC3 -->
     <script>
         const RIGGED_ROUNDS = [
             {
-                sequence: [23, 55, 86, 54, 48, 88, 3, 21, 56, 30, 82, 50, 77, 1, 79, 53, 81, 47, 57, 74, 29, 31],
+                sequence:,
                 prizes: { 4: 'T', 10: 'L1', 15: 'L2', 21: 'B' }
             },
             {
-                sequence: [68, 70, 89, 25, 45, 76, 32, 34, 62, 61, 6, 33, 60, 75, 41, 22, 65, 87, 37, 29, 66, 73, 59],
+                sequence:,
                 prizes: { 3: 'T', 9: 'L1', 16: 'L2', 22: 'B' }
             },
             {
-                sequence: [13, 32, 20, 46, 8, 57, 52, 80, 18, 67, 47, 43, 84, 71, 63, 72, 19, 34, 73, 79, 44],
+                sequence:,
                 prizes: { 5: 'T', 11: 'L1', 14: 'L2', 20: 'B' }
             },
             {
-                sequence: [64, 58, 17, 15, 72, 28, 38, 1, 16, 40, 29, 10, 83, 69, 26, 9, 44, 42, 4, 74, 66, 87, 31, 49],
+                sequence:,
                 prizes: { 2: 'T', 8: 'L1', 17: 'L2', 23: 'B' }
             },
             {
-                sequence: [66, 35, 19, 14, 7, 11, 29, 77, 87, 90, 5, 34, 85, 69, 36, 78, 74, 31, 24, 59, 44, 72, 60],
+                sequence:,
                 prizes: { 4: 'T', 9: 'L1', 15: 'L2', 22: 'B' }
             },
             {
-                sequence: [12, 39, 51, 3, 2, 19, 31, 37, 24, 41, 34, 66, 27, 79, 87, 44, 74, 30, 82, 4, 69, 59],
+                sequence:,
                 prizes: { 3: 'T', 10: 'L1', 16: 'L2', 21: 'B' }
             },
             {
-                sequence: [72, 26, 29, 82, 65, 21, 56, 36, 61, 8, 5, 18, 43, 28, 12, 4, 39, 31, 53, 86, 87, 67],
+                sequence:,
                 prizes: { 21: 'B' }
             }
         ];
@@ -362,15 +364,23 @@
             return copy;
         }
 
+        function buildFullRoundSequence(roundIndex) {
+            const base = RIGGED_ROUNDS[roundIndex].sequence;
+            const used = new Set(base);
+            const rest = shuffleArray(
+                Array.from({ length: 90 }, (_, i) => i + 1).filter(n => !used.has(n))
+            );
+            return base.concat(rest);
+        }
+
         function generateTrueRandomSequence() {
             return shuffleArray(Array.from({ length: 90 }, (_, i) => i + 1));
         }
 
         let isTrueRandom = false;
         let currentRound = 0;
-        let activeSequence = RIGGED_ROUNDS[0].sequence;
+        let activeSequence = buildFullRoundSequence(0);
         let currentIndex = 0;
-        let waitingNextRound = false;
         let drawnBalls = [];
         let isRolling = false;
         let voiceEnabled = true;
@@ -390,7 +400,6 @@
         function clearVisibleBoard() {
             currentIndex = 0;
             drawnBalls = [];
-            waitingNextRound = false;
             document.getElementById('currentBall').textContent = '--';
             document.getElementById('historyContainer').innerHTML = '';
             document.getElementById('subtleCounter').textContent = 'Boles: 0/90';
@@ -401,14 +410,7 @@
         }
 
         function drawNextBall() {
-            if (isRolling) return;
-            if (waitingNextRound) {
-                currentRound++;
-                activeSequence = RIGGED_ROUNDS[currentRound].sequence;
-                clearVisibleBoard();
-                return;
-            }
-            if (currentIndex >= activeSequence.length) return;
+            if (isRolling || currentIndex >= activeSequence.length) return;
 
             isRolling = true;
             const btn = document.getElementById('drawBtn');
@@ -459,15 +461,10 @@
             isRolling = false;
 
             if (currentIndex >= activeSequence.length) {
-                if (!isTrueRandom && currentRound < RIGGED_ROUNDS.length - 1) {
-                    waitingNextRound = true;
-                    btn.textContent = 'Següent partida';
-                    btn.disabled = false;
-                } else {
-                    btn.textContent = 'Partida Acabada';
-                    btn.disabled = true;
-                }
+                btn.textContent = 'Partida Acabada';
+                btn.disabled = true;
             } else {
+                btn.textContent = 'Treure Bola';
                 btn.disabled = false;
             }
         }
@@ -506,7 +503,7 @@
             if (!confirm('Vols activar el mode de partides des de la ronda 1?')) return;
             isTrueRandom = false;
             currentRound = 0;
-            activeSequence = RIGGED_ROUNDS[0].sequence;
+            activeSequence = buildFullRoundSequence(0);
             isRolling = false;
             updateModeButtons();
             clearVisibleBoard();
@@ -527,14 +524,14 @@
             if (isTrueRandom) {
                 activeSequence = generateTrueRandomSequence();
             } else {
-                currentRound = 0;
-                activeSequence = RIGGED_ROUNDS[0].sequence;
+                currentRound = (currentRound + 1) % RIGGED_ROUNDS.length;
+                activeSequence = buildFullRoundSequence(currentRound);
             }
             clearVisibleBoard();
         }
 
         document.addEventListener('keydown', (e) => {
-            if (e.code === 'Space' && !isRolling && (waitingNextRound || currentIndex < activeSequence.length)) {
+            if (e.code === 'Space' && !isRolling && currentIndex < activeSequence.length) {
                 e.preventDefault();
                 drawNextBall();
             }
@@ -544,5 +541,9 @@
     </script>
 </body>
 </html>
+
+
+
+
 
 
