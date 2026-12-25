@@ -315,44 +315,41 @@
     </div>
 
     <script>
-        const FIXED_SEQUENCE = [
-            59, 11, 43, 2, 73, 67, 16, 27, 41, 33, 46,
-            48, 68, 20, 60, 56, 63, 71, 52, 57, 50, 86,
-            80, 64, 34, 9, 38, 72, 31, 44, 62, 42, 40,
-            89, 47, 78, 13, 37, 24, 19, 66, 69, 53, 8,
-            35, 74, 3, 17, 39, 51, 23, 79, 25, 6, 7,
-            61, 49, 83, 10, 84, 22, 75, 45, 21, 1, 87,
-            58, 85, 54, 90, 26, 77, 65, 30, 28, 81, 88,
-            5, 55, 76, 12, 70, 14
+        const RIGGED_ROUNDS = [
+            {
+                sequence: [23, 55, 86, 54, 48, 88, 3, 21, 56, 30, 82, 50, 77, 1, 79, 53, 81, 47, 57, 74, 29, 31],
+                prizes: { 4: 'T', 10: 'L1', 15: 'L2', 21: 'B' }
+            },
+            {
+                sequence: [68, 70, 89, 25, 45, 76, 32, 34, 62, 61, 6, 33, 60, 75, 41, 22, 65, 87, 37, 29, 66, 73, 59],
+                prizes: { 3: 'T', 9: 'L1', 16: 'L2', 22: 'B' }
+            },
+            {
+                sequence: [13, 32, 20, 46, 8, 57, 52, 80, 18, 67, 47, 43, 84, 71, 63, 72, 19, 34, 73, 79, 44],
+                prizes: { 5: 'T', 11: 'L1', 14: 'L2', 20: 'B' }
+            },
+            {
+                sequence: [64, 58, 17, 15, 72, 28, 38, 1, 16, 40, 29, 10, 83, 69, 26, 9, 44, 42, 4, 74, 66, 87, 31, 49],
+                prizes: { 2: 'T', 8: 'L1', 17: 'L2', 23: 'B' }
+            },
+            {
+                sequence: [66, 35, 19, 14, 7, 11, 29, 77, 87, 90, 5, 34, 85, 69, 36, 78, 74, 31, 24, 59, 44, 72, 60],
+                prizes: { 4: 'T', 9: 'L1', 15: 'L2', 22: 'B' }
+            },
+            {
+                sequence: [12, 39, 51, 3, 2, 19, 31, 37, 24, 41, 34, 66, 27, 79, 87, 44, 74, 30, 82, 4, 69, 59],
+                prizes: { 3: 'T', 10: 'L1', 16: 'L2', 21: 'B' }
+            },
+            {
+                sequence: [72, 26, 29, 82, 65, 21, 56, 36, 61, 8, 5, 18, 43, 28, 12, 4, 39, 31, 53, 86, 87, 67],
+                prizes: { 21: 'B' }
+            }
         ];
 
-        const PRIZE_STEPS = [
-            10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43,
-            46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82
-        ];
-
-        const ROUND_LABELS = ['T', 'L1', 'L2', 'B'];
-        const PRIZE_MAP = new Map(
-            PRIZE_STEPS.map((step, idx) => {
-                const round = Math.floor(idx / 4) + 1;
-                const label = idx === PRIZE_STEPS.length - 1 ? 'B' : ROUND_LABELS[idx % 4];
-                return [step, { round, label, ticket: idx + 1 }];
-            })
-        );
-
-        let isTrueRandom = false;
-        let activeSequence = FIXED_SEQUENCE;
-        let currentIndex = 0;
-        let roundBallCount = 0;
-        let waitingNextRound = false;
-        let drawnBalls = [];
-        let isRolling = false;
-        let voiceEnabled = true;
-
-        function generateTrueRandomSequence() {
-            const balls = Array.from({ length: 90 }, (_, i) => i + 1);
+        function shuffleArray(arr) {
+            const copy = [...arr];
             const randomBuf = new Uint32Array(1);
-            for (let i = balls.length - 1; i > 0; i--) {
+            for (let i = copy.length - 1; i > 0; i--) {
                 let j;
                 if (window.crypto && window.crypto.getRandomValues) {
                     window.crypto.getRandomValues(randomBuf);
@@ -360,10 +357,23 @@
                 } else {
                     j = Math.floor(Math.random() * (i + 1));
                 }
-                [balls[i], balls[j]] = [balls[j], balls[i]];
+                [copy[i], copy[j]] = [copy[j], copy[i]];
             }
-            return balls;
+            return copy;
         }
+
+        function generateTrueRandomSequence() {
+            return shuffleArray(Array.from({ length: 90 }, (_, i) => i + 1));
+        }
+
+        let isTrueRandom = false;
+        let currentRound = 0;
+        let activeSequence = RIGGED_ROUNDS[0].sequence;
+        let currentIndex = 0;
+        let waitingNextRound = false;
+        let drawnBalls = [];
+        let isRolling = false;
+        let voiceEnabled = true;
 
         function initBoard() {
             const grid = document.getElementById('boardGrid');
@@ -378,7 +388,7 @@
         }
 
         function clearVisibleBoard() {
-            roundBallCount = 0;
+            currentIndex = 0;
             drawnBalls = [];
             waitingNextRound = false;
             document.getElementById('currentBall').textContent = '--';
@@ -393,6 +403,8 @@
         function drawNextBall() {
             if (isRolling) return;
             if (waitingNextRound) {
+                currentRound++;
+                activeSequence = RIGGED_ROUNDS[currentRound].sequence;
                 clearVisibleBoard();
                 return;
             }
@@ -429,17 +441,17 @@
             if (cell) cell.classList.add('active', 'latest');
 
             drawnBalls.unshift(num);
-            roundBallCount++;
             updateHistory();
             speakNumber(num);
 
             const counterEl = document.getElementById('subtleCounter');
-            const prize = isTrueRandom ? null : PRIZE_MAP.get(stepIndex);
-            const ballText = prize
-                ? `<span class="prize-mark">${roundBallCount}</span>`
-                : `${roundBallCount}`;
-            const prizeHint = prize
-                ? `<span class="prize-code">${prize.label}</span>`
+            const label = isTrueRandom ? null : (RIGGED_ROUNDS[currentRound].prizes[stepIndex] || null);
+            const ballNumber = stepIndex + 1;
+            const ballText = label
+                ? `<span class="prize-mark">${ballNumber}</span>`
+                : `${ballNumber}`;
+            const prizeHint = label
+                ? `<span class="prize-code">${label}</span>`
                 : '';
             counterEl.innerHTML = `Boles: ${ballText}/90${prizeHint}`;
 
@@ -447,12 +459,14 @@
             isRolling = false;
 
             if (currentIndex >= activeSequence.length) {
-                btn.textContent = 'Partida Acabada';
-                btn.disabled = true;
-            } else if (!isTrueRandom && prize && prize.label === 'B') {
-                waitingNextRound = true;
-                btn.textContent = 'Següent partida';
-                btn.disabled = false;
+                if (!isTrueRandom && currentRound < RIGGED_ROUNDS.length - 1) {
+                    waitingNextRound = true;
+                    btn.textContent = 'Següent partida';
+                    btn.disabled = false;
+                } else {
+                    btn.textContent = 'Partida Acabada';
+                    btn.disabled = true;
+                }
             } else {
                 btn.disabled = false;
             }
@@ -491,8 +505,8 @@
         function startRiggedMode() {
             if (!confirm('Vols activar el mode de partides des de la ronda 1?')) return;
             isTrueRandom = false;
-            activeSequence = FIXED_SEQUENCE;
-            currentIndex = 0;
+            currentRound = 0;
+            activeSequence = RIGGED_ROUNDS[0].sequence;
             isRolling = false;
             updateModeButtons();
             clearVisibleBoard();
@@ -502,7 +516,6 @@
             if (!confirm('Vols activar la partida definitiva (100% atzar real)?')) return;
             isTrueRandom = true;
             activeSequence = generateTrueRandomSequence();
-            currentIndex = 0;
             isRolling = false;
             updateModeButtons();
             clearVisibleBoard();
@@ -510,9 +523,13 @@
 
         function resetGame() {
             if (!confirm('Vols reiniciar el sorteig des de zero?')) return;
-            activeSequence = isTrueRandom ? generateTrueRandomSequence() : FIXED_SEQUENCE;
-            currentIndex = 0;
             isRolling = false;
+            if (isTrueRandom) {
+                activeSequence = generateTrueRandomSequence();
+            } else {
+                currentRound = 0;
+                activeSequence = RIGGED_ROUNDS[0].sequence;
+            }
             clearVisibleBoard();
         }
 
