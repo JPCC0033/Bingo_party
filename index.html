@@ -146,16 +146,22 @@
             background: rgba(255,255,255,0.08);
             color: var(--text-muted);
             border: 1px solid rgba(255,255,255,0.1);
-            padding: 8px 12px;
+            padding: 8px 10px;
             border-radius: 8px;
             cursor: pointer;
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             transition: 0.2s;
         }
 
         .btn-small:hover {
             background: rgba(255,255,255,0.15);
             color: #fff;
+        }
+
+        .btn-small.active-mode {
+            background: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            border-color: #f59e0b;
         }
 
         .btn-small.active-random {
@@ -263,9 +269,16 @@
             user-select: none;
         }
 
-        .prize-dot {
-            color: #f59e0b;
-            font-weight: bold;
+        .prize-mark {
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .prize-code {
+            font-size: 0.65rem;
+            color: inherit;
+            margin-left: 3px;
+            font-weight: 400;
         }
     </style>
 </head>
@@ -283,6 +296,7 @@
                 <button class="btn-small" onclick="resetGame()">🔄 Reiniciar</button>
             </div>
             <div class="secondary-controls">
+                <button class="btn-small active-mode" id="riggedBtn" onclick="startRiggedMode()">🎯 Mode partides</button>
                 <button class="btn-small" id="randomBtn" onclick="startFinalRandomGame()">🎲 Partida definitiva</button>
             </div>
             <div class="history-section">
@@ -299,7 +313,6 @@
     <div class="status-footer">
         <span id="subtleCounter">Boles: 0/90</span>
     </div>
-
 
     <script>
         const FIXED_SEQUENCE = [
@@ -318,7 +331,7 @@
             46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82
         ];
 
-        const ROUND_LABELS = ['3', 'L1', 'L2', 'B'];
+        const ROUND_LABELS = ['T', 'L1', 'L2', 'B'];
         const PRIZE_MAP = new Map(
             PRIZE_STEPS.map((step, idx) => {
                 const round = Math.floor(idx / 4) + 1;
@@ -330,6 +343,8 @@
         let isTrueRandom = false;
         let activeSequence = FIXED_SEQUENCE;
         let currentIndex = 0;
+        let roundBallCount = 0;
+        let waitingNextRound = false;
         let drawnBalls = [];
         let isRolling = false;
         let voiceEnabled = true;
@@ -362,8 +377,27 @@
             }
         }
 
+        function clearVisibleBoard() {
+            roundBallCount = 0;
+            drawnBalls = [];
+            waitingNextRound = false;
+            document.getElementById('currentBall').textContent = '--';
+            document.getElementById('historyContainer').innerHTML = '';
+            document.getElementById('subtleCounter').textContent = 'Boles: 0/90';
+            const btn = document.getElementById('drawBtn');
+            btn.textContent = 'Treure Bola';
+            btn.disabled = false;
+            initBoard();
+        }
+
         function drawNextBall() {
-            if (isRolling || currentIndex >= activeSequence.length) return;
+            if (isRolling) return;
+            if (waitingNextRound) {
+                clearVisibleBoard();
+                return;
+            }
+            if (currentIndex >= activeSequence.length) return;
+
             isRolling = true;
             const btn = document.getElementById('drawBtn');
             const ballEl = document.getElementById('currentBall');
@@ -395,15 +429,19 @@
             if (cell) cell.classList.add('active', 'latest');
 
             drawnBalls.unshift(num);
+            roundBallCount++;
             updateHistory();
             speakNumber(num);
 
             const counterEl = document.getElementById('subtleCounter');
             const prize = isTrueRandom ? null : PRIZE_MAP.get(stepIndex);
+            const ballText = prize
+                ? `<span class="prize-mark">${roundBallCount}</span>`
+                : `${roundBallCount}`;
             const prizeHint = prize
-                ? ` <span class="prize-dot">• P${prize.round} ${prize.label} (#${prize.ticket})</span>`
+                ? `<span class="prize-code">${prize.label}</span>`
                 : '';
-            counterEl.innerHTML = `Boles: ${stepIndex + 1}/90${prizeHint}`;
+            counterEl.innerHTML = `Boles: ${ballText}/90${prizeHint}`;
 
             currentIndex++;
             isRolling = false;
@@ -411,6 +449,10 @@
             if (currentIndex >= activeSequence.length) {
                 btn.textContent = 'Partida Acabada';
                 btn.disabled = true;
+            } else if (!isTrueRandom && prize && prize.label === 'B') {
+                waitingNextRound = true;
+                btn.textContent = 'Següent partida';
+                btn.disabled = false;
             } else {
                 btn.disabled = false;
             }
@@ -441,35 +483,41 @@
             document.getElementById('voiceBtn').textContent = voiceEnabled ? '🔊 Veu: ON' : '🔇 Veu: OFF';
         }
 
-        function clearBoardState() {
+        function updateModeButtons() {
+            document.getElementById('riggedBtn').classList.toggle('active-mode', !isTrueRandom);
+            document.getElementById('randomBtn').classList.toggle('active-random', isTrueRandom);
+        }
+
+        function startRiggedMode() {
+            if (!confirm('Vols activar el mode de partides des de la ronda 1?')) return;
+            isTrueRandom = false;
+            activeSequence = FIXED_SEQUENCE;
             currentIndex = 0;
-            drawnBalls = [];
             isRolling = false;
-            document.getElementById('currentBall').textContent = '--';
-            document.getElementById('historyContainer').innerHTML = '';
-            document.getElementById('subtleCounter').textContent = 'Boles: 0/90';
-            const btn = document.getElementById('drawBtn');
-            btn.textContent = 'Treure Bola';
-            btn.disabled = false;
-            initBoard();
+            updateModeButtons();
+            clearVisibleBoard();
         }
 
         function startFinalRandomGame() {
             if (!confirm('Vols activar la partida definitiva (100% atzar real)?')) return;
             isTrueRandom = true;
             activeSequence = generateTrueRandomSequence();
-            document.getElementById('randomBtn').classList.add('active-random');
-            clearBoardState();
+            currentIndex = 0;
+            isRolling = false;
+            updateModeButtons();
+            clearVisibleBoard();
         }
 
         function resetGame() {
             if (!confirm('Vols reiniciar el sorteig des de zero?')) return;
             activeSequence = isTrueRandom ? generateTrueRandomSequence() : FIXED_SEQUENCE;
-            clearBoardState();
+            currentIndex = 0;
+            isRolling = false;
+            clearVisibleBoard();
         }
 
         document.addEventListener('keydown', (e) => {
-            if (e.code === 'Space' && !isRolling && currentIndex < activeSequence.length) {
+            if (e.code === 'Space' && !isRolling && (waitingNextRound || currentIndex < activeSequence.length)) {
                 e.preventDefault();
                 drawNextBall();
             }
